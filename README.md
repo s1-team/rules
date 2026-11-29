@@ -32,7 +32,7 @@ https://raw.githubusercontent.com/s1-team/rules/main/shadowrocket-AI.conf
 
 | 层 | 内容 | 动作 | 为什么在这个位置 |
 |---|---|---|---|
-| L0 | 私网 CIDR、`.local` | DIRECT | 必须最先，否则内网设备会被代理 |
+| L0 | 私网 CIDR、`.local`、Tailscale（`ts.net` / `100.64.0.0/10`） | DIRECT | 必须最先，否则内网 / MagicDNS 会被代理 |
 | L2a | **境内 AI** 域名（DeepSeek、豆包、Kimi、通义…） | DIRECT | 境内 AI 走代理会变慢、掉线甚至不可用 |
 | L2b | **境外 AI** 规则集 | AI | **必须早于 L3**，见下 |
 | L2c | **Cursor / Grok Bot**（内联 + `cursor.list`） | AI | **必须早于 L3**；勿进 L4 国内直连 |
@@ -145,9 +145,25 @@ livekit.cloud              # 语音/实时对话
 
 ---
 
-## 四、导入
+## 四、Tailscale 与 Shadowrocket / mihomo 共存
 
-### 4.1 Shadowrocket（iOS）—— 公开 raw 日用导入
+本方案默认与系统里的官方 Tailscale App（macOS 的 `Tailscale.app` 或 iOS 的 Tailscale）并存：数据面和 MagicDNS 直连 / 绕过 TUN，避免被 DoH 或假 IP 劫持。
+
+| 项 | Shadowrocket | mihomo |
+|---|---|---|
+| MagicDNS | `[Host]`：`*.ts.net = server:100.100.100.100` | `nameserver-policy`：`+.ts.net` → `100.100.100.100`；并写入 `fake-ip-filter` |
+| 数据面 | `skip-proxy` 含 `*.ts.net` 与 `100.64.0.0/10`；`tun-excluded-routes` 含 `100.64.0.0/10`（同时覆盖 MagicDNS `100.100.100.100`） | L0：`DOMAIN-SUFFIX,ts.net` + `IP-CIDR,100.64.0.0/10` → `DIRECT` |
+| 规则 | L0：`DOMAIN-SUFFIX,ts.net,DIRECT` + `IP-CIDR,100.64.0.0/10,DIRECT,no-resolve` | 同上 |
+
+控制面（`tailscale.com` / `tailscale.io`、DERP / 协调服务器）不在 `china.list` 或 `vendor-direct.list` 里，会落到 L5 兜底走「节点选择」。这是有意为之：在需要代理才能访问控制面的网络里更稳，不要改成强制 `DIRECT`。
+
+**单 VPN 备选（iOS / macOS）**：系统同一时间通常只允许一个 VPN / Network Extension。若只开 Shadowrocket、不开官方 Tailscale App，可在 Shadowrocket 里添加原生 Tailscale 类型节点，再把 `100.64.0.0/10` 与 `*.ts.net` 指到该节点（而不是本配置默认的 `DIRECT` / 绕过 TUN）。
+
+---
+
+## 五、导入
+
+### 5.1 Shadowrocket（iOS）—— 公开 raw 日用导入
 
 本仓库是 **public**。推荐每日用下面这一条配置 URL（完整入口 = 基座 + AI；L2c 已内联）：
 
@@ -166,7 +182,7 @@ https://raw.githubusercontent.com/s1-team/rules/main/shadowrocket-AI.conf
 
 **遗留回退（仅当 raw 不可用或你仍用私有 fork）**：可将 PAT 写进 URL（`https://<GITHUB_PAT>@raw.githubusercontent.com/...`），需 `repo` 读权限；完整 URL 等于读仓权限，只适合个人设备、勿分享。日常请用上面的公开 raw，不必 PAT。
 
-### 4.2 mihomo
+### 5.2 mihomo
 
 把本目录当作配置目录，或把 `mihomo-AI.yaml` 和 `rules/mihomo/` 一起放进 Clash Verge / mihomo 的配置目录，两边的相对路径要保持不变。`cursor` 规则集为本地 `type: file`，不依赖 GitHub。
 
@@ -185,7 +201,7 @@ proxy-providers:
 
 ---
 
-## 五、验证（没验证过的规则等于没写）
+## 六、验证（没验证过的规则等于没写）
 
 1. **看命中**：Shadowrocket「连接」页 / mihomo 的 `external-controller`（如
    [metacubexd](https://github.com/MetaCubeX/metacubexd)）里访问 `chatgpt.com`，
@@ -198,7 +214,7 @@ proxy-providers:
 
 ---
 
-## 六、常见坑
+## 七、常见坑
 
 | 坑 | 后果 | 正确做法 |
 |---|---|---|
@@ -213,10 +229,12 @@ proxy-providers:
 | 关掉域名嗅探 | 域名规则全部失效 | 保持开启 |
 | 节点本身是脏 IP / 共享机房 IP | 规则再对也会被风控 | 原生 IP、独享节点优先 |
 | 只放行域名、公司网关仍 TLS 解密 / 缓冲 | Grok Bot computer setup 卡住、SSE 假死 | 网关侧对 Cursor 域 bypass inspection + 关 buffering（规则层无法代劳） |
+| `*.ts.net` 走 Cloudflare DoH / mihomo fake-ip | MagicDNS 解析失败，连不上 Tailscale 节点 | Shadowrocket 用 `[Host]` 指向 `100.100.100.100`；mihomo 写 `nameserver-policy` 并加入 `fake-ip-filter` |
+| 与 Tailscale.app 同时开 TUN，却未排除 `100.64.0.0/10` | 路由冲突，Tailscale 网不通 | 保持已写入的 `tun-excluded-routes` / `skip-proxy` / L0 `DIRECT` |
 
 ---
 
-## 七、两派总体架构的取舍
+## 八、两派总体架构的取舍
 
 | | 黑名单派 `FINAL,DIRECT` | 白名单派 `FINAL,PROXY`（本方案） |
 |---|---|---|
@@ -229,7 +247,7 @@ AI 流量不会被误判，新出的 AI 站点也自动可用，只有少数需�
 
 ---
 
-## 八、参考来源
+## 九、参考来源
 
 下面这些仓库只是 2026-10-06 这次快照的来源，配置里不再请求它们。
 
