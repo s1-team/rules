@@ -44,6 +44,7 @@ dns:
   fake-ip-filter:
     - "*.lan"
     - "+.local"
+    - "+.ts.net"
     - "localhost.ptlogin2.qq.com"
     - "+.msftconnecttest.com"
     - "+.msftncsi.com"
@@ -58,8 +59,10 @@ dns:
     - https://1.12.12.12/dns-query
   proxy-server-nameserver:
     - https://223.5.5.5/dns-query
-  # 分流式 DNS：国内域名用国内 DoH，国外域名用国外 DoH，避免污染与解析绕路
+  # 分流式 DNS：国内域名用国内 DoH，国外域名用国外 DoH，避免污染与解析绕路。
+  # +.ts.net 必须单独指向 MagicDNS：private 规则集虽含 ts.net，但会走到国内 DoH。
   nameserver-policy:
+    "+.ts.net": [100.100.100.100]
     "rule-set:cn,private":
       - https://223.5.5.5/dns-query
       - https://1.12.12.12/dns-query
@@ -193,7 +196,9 @@ rule-providers:
 rules:
   # ══ L0 本地 / 私有 ══
   - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  # Tailscale CGNAT（含 MagicDNS 100.100.100.100）与 *.ts.net
   - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,ts.net,DIRECT
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
   - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
   - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
