@@ -1,0 +1,349 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "udp",
+        "tag": "dns-bootstrap",
+        "server": "223.5.5.5"
+      },
+      {
+        "type": "udp",
+        "tag": "dns-tailscale",
+        "server": "100.100.100.100"
+      },
+      {
+        "type": "https",
+        "tag": "dns-cn",
+        "server": "223.5.5.5",
+        "domain_resolver": "dns-bootstrap"
+      },
+      {
+        "type": "https",
+        "tag": "dns-cn-backup",
+        "server": "1.12.12.12",
+        "domain_resolver": "dns-bootstrap"
+      },
+      {
+        "type": "https",
+        "tag": "dns-foreign",
+        "server": "1.1.1.1",
+        "domain_resolver": "dns-bootstrap"
+      },
+      {
+        "type": "https",
+        "tag": "dns-foreign-backup",
+        "server": "8.8.8.8",
+        "domain_resolver": "dns-bootstrap"
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": "ts.net",
+        "server": "dns-tailscale"
+      },
+      {
+        "rule_set": [
+          "private",
+          "cn"
+        ],
+        "server": "dns-cn"
+      },
+      {
+        "rule_set": "geolocation-not-cn",
+        "server": "dns-foreign"
+      }
+    ],
+    "final": "dns-cn",
+    "strategy": "ipv4_only"
+  },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 7890
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "节点选择",
+      "outbounds": [
+        "自动测速",
+        "direct"
+      ],
+      "default": "自动测速"
+    },
+    {
+      "type": "urltest",
+      "tag": "自动测速",
+      "outbounds": [
+        "proxy-example"
+      ],
+      "url": "http://www.gstatic.com/generate_204",
+      "interval": "10m",
+      "tolerance": 50
+    },
+    {
+      "type": "selector",
+      "tag": "AI",
+      "outbounds": [
+        "ai"
+      ],
+      "default": "ai"
+    },
+    {
+      "type": "socks",
+      "tag": "ai",
+      "server": "127.0.0.1",
+      "server_port": 1,
+      "domain_resolver": "dns-bootstrap"
+    },
+    {
+      "type": "socks",
+      "tag": "proxy-example",
+      "server": "127.0.0.1",
+      "server_port": 1,
+      "domain_resolver": "dns-bootstrap"
+    },
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "ip_cidr": [
+          "10.0.0.0/8",
+          "100.64.0.0/10",
+          "127.0.0.0/8",
+          "169.254.0.0/16",
+          "172.16.0.0/12",
+          "192.168.0.0/16"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "domain_suffix": [
+          "ts.net",
+          "local"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "domain_suffix": [
+          "deepseek.com",
+          "doubao.com",
+          "volces.com",
+          "volcengineapi.com",
+          "moonshot.cn",
+          "kimi.com",
+          "tongyi.aliyun.com",
+          "dashscope.aliyuncs.com",
+          "bailian.aliyun.com",
+          "zhipuai.cn",
+          "bigmodel.cn",
+          "chatglm.cn",
+          "yiyan.baidu.com",
+          "qianfan.baidubce.com",
+          "hunyuan.tencent.com",
+          "minimaxi.com",
+          "stepfun.com",
+          "lingyiwanwu.com",
+          "baichuan-ai.com",
+          "xinghuo.xfyun.cn",
+          "xfyun.cn",
+          "siliconflow.cn",
+          "modelscope.cn",
+          "sensetime.com"
+        ],
+        "outbound": "direct"
+      },
+      {
+        "rule_set": "ai-not-cn",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "openai",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "anthropic",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "google-gemini",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "aina",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "apple-intelligence-wildcard",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "cursor",
+        "outbound": "AI"
+      },
+      {
+        "rule_set": "google",
+        "outbound": "节点选择"
+      },
+      {
+        "rule_set": "youtube",
+        "outbound": "节点选择"
+      },
+      {
+        "rule_set": "telegram",
+        "outbound": "节点选择"
+      },
+      {
+        "rule_set": "github",
+        "outbound": "节点选择"
+      },
+      {
+        "rule_set": "microsoft",
+        "outbound": "direct"
+      },
+      {
+        "rule_set": "apple",
+        "outbound": "direct"
+      },
+      {
+        "rule_set": "cn",
+        "outbound": "direct"
+      },
+      {
+        "rule_set": "geoip-cn",
+        "outbound": "direct"
+      }
+    ],
+    "rule_set": [
+      {
+        "type": "local",
+        "tag": "ai-not-cn",
+        "format": "source",
+        "path": "./rules/sing-box/ai-not-cn.json"
+      },
+      {
+        "type": "local",
+        "tag": "openai",
+        "format": "source",
+        "path": "./rules/sing-box/openai.json"
+      },
+      {
+        "type": "local",
+        "tag": "anthropic",
+        "format": "source",
+        "path": "./rules/sing-box/anthropic.json"
+      },
+      {
+        "type": "local",
+        "tag": "google-gemini",
+        "format": "source",
+        "path": "./rules/sing-box/google-gemini.json"
+      },
+      {
+        "type": "local",
+        "tag": "aina",
+        "format": "source",
+        "path": "./rules/sing-box/aina.json"
+      },
+      {
+        "type": "local",
+        "tag": "apple-intelligence-wildcard",
+        "format": "source",
+        "path": "./rules/sing-box/apple-intelligence-wildcard.json"
+      },
+      {
+        "type": "local",
+        "tag": "cursor",
+        "format": "source",
+        "path": "./rules/sing-box/cursor.json"
+      },
+      {
+        "type": "local",
+        "tag": "google",
+        "format": "source",
+        "path": "./rules/sing-box/google.json"
+      },
+      {
+        "type": "local",
+        "tag": "youtube",
+        "format": "source",
+        "path": "./rules/sing-box/youtube.json"
+      },
+      {
+        "type": "local",
+        "tag": "telegram",
+        "format": "source",
+        "path": "./rules/sing-box/telegram.json"
+      },
+      {
+        "type": "local",
+        "tag": "github",
+        "format": "source",
+        "path": "./rules/sing-box/github.json"
+      },
+      {
+        "type": "local",
+        "tag": "microsoft",
+        "format": "source",
+        "path": "./rules/sing-box/microsoft.json"
+      },
+      {
+        "type": "local",
+        "tag": "apple",
+        "format": "source",
+        "path": "./rules/sing-box/apple.json"
+      },
+      {
+        "type": "local",
+        "tag": "cn",
+        "format": "source",
+        "path": "./rules/sing-box/cn.json"
+      },
+      {
+        "type": "local",
+        "tag": "private",
+        "format": "source",
+        "path": "./rules/sing-box/private.json"
+      },
+      {
+        "type": "local",
+        "tag": "geolocation-not-cn",
+        "format": "source",
+        "path": "./rules/sing-box/geolocation-not-cn.json"
+      },
+      {
+        "type": "local",
+        "tag": "geoip-cn",
+        "format": "source",
+        "path": "./rules/sing-box/geoip-cn.json"
+      }
+    ],
+    "final": "节点选择",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-cn"
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "default_mode": "rule"
+    }
+  }
+}
