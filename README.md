@@ -1,23 +1,24 @@
 # 代理规则整理方案 · 分层分流 + AI 优先
 
-一套可直接导入的两份配置，按同一套设计原则产出一致的分组名与规则顺序。规则是 2026-10-06 的快照，放在本仓库里（含后续 Cursor / Grok Bot 补丁）。**本仓库已公开**：小火箭推荐每日直接导入
+一套可直接导入的三份配置，按同一套设计原则产出一致的分组名与规则顺序。规则是 2026-10-06 的快照，放在本仓库里（含后续 Cursor / Grok Bot 补丁）。**本仓库已公开**：小火箭推荐每日直接导入
 
 ```
 https://raw.githubusercontent.com/s1-team/rules/main/shadowrocket-AI.conf
 ```
 
-该文件即完整日用入口（瘦自维护基座 + AI：L0→L2a/b/c→L3→L4→L5）；L2c（Cursor / Grok Bot，含 `auth.grokusercontent.com` 等）保持内联。mihomo 读取同目录本地文件，不受 raw 影响。两边都不再请求上游规则仓库。默认不含广告拦截。
+该文件即完整日用入口（瘦自维护基座 + AI：L0→L2a/b/c→L3→L4→L5）；L2c（Cursor / Grok Bot，含 `auth.grokusercontent.com` 等）保持内联。mihomo / sing-box 读取同目录本地文件，不受 raw 影响。三边都不再请求上游规则仓库。默认不含广告拦截。
 
 | 文件 | 客户端 |
 |---|---|
 | [`shadowrocket-AI.conf`](./shadowrocket-AI.conf) | Shadowrocket（iOS / macOS） |
 | [`mihomo-AI.yaml`](./mihomo-AI.yaml) | mihomo / Clash.Meta（Clash Verge、OpenClash、FlClash…） |
+| [`sing-box-AI.json`](./sing-box-AI.json) | sing-box（SFI / SFA / 本机 CLI…） |
 
 ---
 
 ## 一、什么叫「科学」：四条判据
 
-1. **单一事实来源** —— 规则以本仓库里的文件为准。mihomo 用 `rules/mihomo/`（`type: file`，运行时不访问 GitHub）。Shadowrocket 不认本地路径：RULE-SET 指向本仓公开 raw（`raw.githubusercontent.com/s1-team/rules`）。Cursor / Grok Bot（L2c）**内联在 `.conf`**，便于单文件清晰与可靠，不依赖额外拉取。
+1. **单一事实来源** —— 规则以本仓库里的文件为准。mihomo 用 `rules/mihomo/`（`type: file`，运行时不访问 GitHub）。sing-box 用 `rules/sing-box/`（本地 `type: local` source JSON，运行时不访问 GitHub；由 `scripts/generate-sing-box.py` 从 mihomo 列表生成）。Shadowrocket 不认本地路径：RULE-SET 指向本仓公开 raw（`raw.githubusercontent.com/s1-team/rules`）。Cursor / Grok Bot（L2c）在 Shadowrocket **内联在 `.conf`**，便于单文件清晰与可靠，不依赖额外拉取。
 2. **分层 + 优先级明确** —— 规则自上而下匹配，命中即停，**顺序就是语义**。
 3. **匹配维度与意图匹配** —— 该用域名的用域名，只有静态服务和私网才用 IP。
 4. **可观测、可回滚** —— 能查出某个请求命中了哪条规则；配置进 git，改坏能回退。
@@ -28,7 +29,7 @@ https://raw.githubusercontent.com/s1-team/rules/main/shadowrocket-AI.conf
 
 ## 二、分层结构
 
-两套配置的规则顺序完全一致：
+三套配置的规则顺序完全一致：
 
 | 层 | 内容 | 动作 | 为什么在这个位置 |
 |---|---|---|---|
@@ -59,11 +60,14 @@ AI = select, policy-regex-filter=(?i)^ai$, policy-select-name=AI
 # mihomo
 - name: AI
   filter: "(?i)^ai$"
+
+# sing-box（官方 selector 无 regex filter，必须显式列出 tag 正好为 ai 的 outbound）
+{ "type": "selector", "tag": "AI", "outbounds": ["ai"], "default": "ai" }
 ```
 
-境外 AI 固定走这一台，出口 IP 不变。`select` 不会因为延迟自己换节点。`url-test` 会为了最低延迟来回切换，IP 一变，ChatGPT / Claude 就会掉登录。
+境外 AI 固定走这一台，出口 IP 不变。`select` / `selector` 不会因为延迟自己换节点。`url-test` / `urltest` 会为了最低延迟来回切换，IP 一变，ChatGPT / Claude 就会掉登录。
 
-把订阅里要用的那台节点**改名为两字母 token `ai`**（大小写不敏感：`ai` / `AI` / `Ai` 均可）。过滤器带 `^…$` 锚点，不会误匹配 `openai`、`AI节点` 等更长名字。
+把订阅里要用的那台节点**改名为两字母 token `ai`**。Shadowrocket / mihomo 的过滤器大小写不敏感（`ai` / `AI` / `Ai`），带 `^…$` 锚点，不会误匹配 `openai`、`AI节点` 等更长名字。sing-box 没有等价 filter：请把该节点的 outbound `tag` **写成正好 `ai`**（建议小写），并保留在 `AI` selector 的 `outbounds` 列表里；不要改用 `urltest`。
 
 ### 3.2 AI 也要分「境内 / 境外」
 
@@ -78,7 +82,7 @@ AI = select, policy-regex-filter=(?i)^ai$, policy-select-name=AI
 
 ### 3.3 境外 AI 规则覆盖范围
 
-Shadowrocket 的境外 AI 在 `rules/shadowrocket/ai.list`（含 Apple Intelligence），由配置里的 `RULE-SET` 指向本仓库。mihomo 读取 `rules/mihomo/` 里的 `category-ai-not-cn.list`、`openai.list`、`anthropic.list`、`google-gemini.list`，再加 `AINA.txt` 兜底。
+Shadowrocket 的境外 AI 在 `rules/shadowrocket/ai.list`（含 Apple Intelligence），由配置里的 `RULE-SET` 指向本仓库。mihomo 读取 `rules/mihomo/` 里的 `category-ai-not-cn.list`、`openai.list`、`anthropic.list`、`google-gemini.list`，再加 `AINA.txt` 兜底。sing-box 对应读取 `rules/sing-box/` 里同名 source JSON（含 `aina.json`），并把 Shadowrocket `ai.list` 中的 3 条 `DOMAIN-WILDCARD`（`*mask*.apple-dns.net` / `*mask*.icloud.com` / `*siri*.apple.com`）写成 `apple-intelligence-wildcard.json` 的 `domain_regex`。
 
 覆盖的服务：ChatGPT / OpenAI、Claude / Anthropic、Gemini / AI Studio / DeepMind /
 NotebookLM、Microsoft Copilot、GitHub Copilot、Grok / x.ai、OpenRouter、Perplexity、
@@ -102,10 +106,10 @@ livekit.cloud              # 语音/实时对话
 - [Configure TLS-inspecting proxies](https://cursor.com/docs/grok-bot/proxies)
 - [Enterprise network configuration](https://cursor.com/docs/enterprise/network-configuration)
 
-| 模式 | Shadowrocket | mihomo |
-|---|---|---|
-| 主路径 | **内联** `DOMAIN-SUFFIX` / `DOMAIN` 于 `shadowrocket-AI.conf`（单文件清晰、少一次远程拉取） | `RULE-SET,cursor` → `rules/mihomo/cursor.list` |
-| 维护副本 | `rules/shadowrocket/cursor.list`（需要时可改 RULE-SET 引用） | 同上 |
+| 模式 | Shadowrocket | mihomo | sing-box |
+|---|---|---|---|
+| 主路径 | **内联** `DOMAIN-SUFFIX` / `DOMAIN` 于 `shadowrocket-AI.conf`（单文件清晰、少一次远程拉取） | `RULE-SET,cursor` → `rules/mihomo/cursor.list` | local rule-set `cursor` → `rules/sing-box/cursor.json`（含 Shadowrocket 有、mihomo list 缺的 `auth.grokusercontent.com` 与 `api5.cursor.sh` keyword） |
+| 维护副本 | `rules/shadowrocket/cursor.list`（需要时可改 RULE-SET 引用） | 同上 | 由生成脚本从 mihomo list + 上述补丁写出 |
 
 **覆盖清单（优先宽匹配）**：
 
@@ -135,25 +139,26 @@ livekit.cloud              # 语音/实时对话
 ### 3.5 DNS 与 QUIC
 
 - AI 域名走 **DoH 且经代理解析**（Shadowrocket 的 `#proxy` 后缀），避免污染。
-- mihomo 用 `nameserver-policy` 做分流 DNS：`geosite:cn` 走国内 DoH，`geolocation-!cn` 走国外 DoH。
-- 域名嗅探（`sniffer` / Shadowrocket 内置）**必须开启**，否则 HTTPS 只能看到 IP，域名规则全部失效。
+- mihomo 用 `nameserver-policy` 做分流 DNS：`geosite:cn` 走国内 DoH，`geolocation-!cn` 走国外 DoH。sing-box 用 `dns.rules` + local rule-set 做同样分流；`*.ts.net` 单独指向 MagicDNS `100.100.100.100`。
+- 域名嗅探（`sniffer` / Shadowrocket 内置 / sing-box `action: sniff`）**必须开启**，否则 HTTPS 只能看到 IP，域名规则全部失效。
 - QUIC：AI 应用大量使用 HTTP/3。
   - `block-quic = all-proxy`（已设为默认）= QUIC 也走代理，体验最好且不泄漏真实 IP；
   - 节点 UDP 质量差时改成 `all`，拦掉 QUIC 强制回退 TCP，最稳。
 - iOS 上的现实约束：Shadowrocket 是 Network Extension，**进程名分流基本不可用**，
   `USER-AGENT` 对 HTTPS 也要 MITM 才有效 —— 所以 iOS 只能靠域名，域名清单质量决定一切。
+- sing-box **无法表达** Shadowrocket 列表里的 `USER-AGENT`（约 101 条）与 `IP-ASN`（约 6 条）：生成配置时已省略。若你依赖 UA / ASN 规则，请继续用 Shadowrocket / mihomo，或改用域名 / CIDR 等价写法。
 
 ---
 
-## 四、Tailscale 与 Shadowrocket / mihomo 共存
+## 四、Tailscale 与 Shadowrocket / mihomo / sing-box 共存
 
 本方案默认与系统里的官方 Tailscale App（macOS 的 `Tailscale.app` 或 iOS 的 Tailscale）并存：数据面和 MagicDNS 直连 / 绕过 TUN，避免被 DoH 或假 IP 劫持。
 
-| 项 | Shadowrocket | mihomo |
-|---|---|---|
-| MagicDNS | `[Host]`：`*.ts.net = server:100.100.100.100` | `nameserver-policy`：`+.ts.net` → `100.100.100.100`；并写入 `fake-ip-filter` |
-| 数据面 | `skip-proxy` 含 `*.ts.net` 与 `100.64.0.0/10`；`tun-excluded-routes` 含 `100.64.0.0/10`（同时覆盖 MagicDNS `100.100.100.100`） | L0：`DOMAIN-SUFFIX,ts.net` + `IP-CIDR,100.64.0.0/10` → `DIRECT` |
-| 规则 | L0：`DOMAIN-SUFFIX,ts.net,DIRECT` + `IP-CIDR,100.64.0.0/10,DIRECT,no-resolve` | 同上 |
+| 项 | Shadowrocket | mihomo | sing-box |
+|---|---|---|---|
+| MagicDNS | `[Host]`：`*.ts.net = server:100.100.100.100` | `nameserver-policy`：`+.ts.net` → `100.100.100.100`；并写入 `fake-ip-filter` | `dns.rules`：`domain_suffix: ts.net` → `100.100.100.100` |
+| 数据面 | `skip-proxy` 含 `*.ts.net` 与 `100.64.0.0/10`；`tun-excluded-routes` 含 `100.64.0.0/10`（同时覆盖 MagicDNS `100.100.100.100`） | L0：`DOMAIN-SUFFIX,ts.net` + `IP-CIDR,100.64.0.0/10` → `DIRECT` | L0：`domain_suffix: ts.net` + `ip_cidr: 100.64.0.0/10` → `direct` |
+| 规则 | L0：`DOMAIN-SUFFIX,ts.net,DIRECT` + `IP-CIDR,100.64.0.0/10,DIRECT,no-resolve` | 同上 | 同上 |
 
 控制面（`tailscale.com` / `tailscale.io`、DERP / 协调服务器）不在 `china.list` 或 `vendor-direct.list` 里，会落到 L5 兜底走「节点选择」。这是有意为之：在需要代理才能访问控制面的网络里更稳，不要改成强制 `DIRECT`。
 
@@ -199,11 +204,35 @@ proxy-providers:
 
 **必改项（AI 节点名）**：把订阅里固定给 AI 用的那台节点改名为 `ai`（或 `AI` / `Ai`）。配置已用 `(?i)^ai$` 过滤，无需再改 conf / yaml 里的绑定串。
 
+### 5.3 sing-box
+
+把本目录当作配置目录，保证 `sing-box-AI.json` 与 `rules/sing-box/` 的相对路径不变（与 mihomo 一样，运行时读本地文件，不访问 GitHub）。
+
+```bash
+sing-box check -c sing-box-AI.json
+sing-box run -c sing-box-AI.json
+```
+
+**必改项（节点）**：
+
+1. 把 outbound `tag` 为 `ai` 的占位 socks 换成你的真实节点（`tag` **必须正好是 `ai`**）。官方 sing-box selector **没有** Shadowrocket / mihomo 那种 `(?i)^ai$` filter，不能靠名字正则从订阅里筛。
+2. 把 `proxy-example` 换成你的普通节点列表，供 `自动测速`（`urltest`）使用；或按你的订阅转换工具生成 outbounds 后，改 `节点选择` / `自动测速` / `AI` 三组的引用。
+3. 不要把 `AI` 改成 `urltest`，否则出口 IP 会变。
+
+mixed inbound 默认 `127.0.0.1:7890`（与 mihomo `mixed-port` 对齐）；`dns.strategy` / 解析策略为 `ipv4_only`（对应两边的 `ipv6: false`）。域名规则依赖路由里的 `sniff`，勿删。
+
+重新从 mihomo 列表生成 rule-set（可选）：
+
+```bash
+python3 scripts/generate-sing-box.py
+```
+
+
 ---
 
 ## 六、验证（没验证过的规则等于没写）
 
-1. **看命中**：Shadowrocket「连接」页 / mihomo 的 `external-controller`（如
+1. **看命中**：Shadowrocket「连接」页 / mihomo 或 sing-box 的 Clash API `external-controller`（如
    [metacubexd](https://github.com/MetaCubeX/metacubexd)）里访问 `chatgpt.com`，
    确认命中的是 AI 规则集、策略是 `AI`。
 2. **看出口**：访问 `ipinfo.io` / `ip.sb`，确认出口 IP 的 ASN 与地区就是 AI 组里那个节点。
@@ -220,7 +249,7 @@ proxy-providers:
 |---|---|---|
 | AI 规则排在大厂规则之后 | AI 规则永不命中 | AI 必须前置 |
 | 境内 AI 走代理 | 变慢、掉线、不可用 | 境内 AI 显式 `DIRECT` |
-| AI 组用 `url-test` / `load-balance` / 多节点 `fallback` | IP 横跳 → 掉登录、风控 | AI 组只放一个节点，用 `select` |
+| AI 组用 `url-test` / `urltest` / `load-balance` / 多节点 `fallback` | IP 横跳 → 掉登录、风控 | AI 组只放一个节点，用 `select` / `selector`（sing-box 显式列出 `ai`） |
 | 用 `GEOIP` / `IP-CIDR` 判 AI | AI 都在 Cloudflare/Fastly/Azure 上，同段混装，必然误伤 | 只用域名匹配 |
 | `DOMAIN-KEYWORD` 写 `ai`、`gpt`、`claude` | 大面积误伤无关站点 | 只写品牌唯一串，如 `openaicom` |
 | `RULE-SET` 改回上游仓库地址 | 又去信任别人的规则 | 只引用本仓 `s1-team/rules` 文件；mihomo 用本地 `type: file` |
@@ -229,7 +258,7 @@ proxy-providers:
 | 关掉域名嗅探 | 域名规则全部失效 | 保持开启 |
 | 节点本身是脏 IP / 共享机房 IP | 规则再对也会被风控 | 原生 IP、独享节点优先 |
 | 只放行域名、公司网关仍 TLS 解密 / 缓冲 | Grok Bot computer setup 卡住、SSE 假死 | 网关侧对 Cursor 域 bypass inspection + 关 buffering（规则层无法代劳） |
-| `*.ts.net` 走 Cloudflare DoH / mihomo fake-ip | MagicDNS 解析失败，连不上 Tailscale 节点 | Shadowrocket 用 `[Host]` 指向 `100.100.100.100`；mihomo 写 `nameserver-policy` 并加入 `fake-ip-filter` |
+| `*.ts.net` 走 Cloudflare DoH / mihomo fake-ip / sing-box 默认 DoH | MagicDNS 解析失败，连不上 Tailscale 节点 | Shadowrocket 用 `[Host]` 指向 `100.100.100.100`；mihomo 写 `nameserver-policy` 并加入 `fake-ip-filter`；sing-box 用 `dns.rules` 指向 `100.100.100.100` |
 | 与 Tailscale.app 同时开 TUN，却未排除 `100.64.0.0/10` | 路由冲突，Tailscale 网不通 | 保持已写入的 `tun-excluded-routes` / `skip-proxy` / L0 `DIRECT` |
 
 ---
@@ -258,3 +287,4 @@ AI 流量不会被误判，新出的 AI 站点也自动可用，只有少数需�
 - [Johnshall/Shadowrocket-ADBlock-Rules-Forever](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever) — 分组与 `policy-regex-filter` 写法参考
 - [Cursor · Grok Bot proxies](https://cursor.com/docs/grok-bot/proxies) — Cursor / Grok Bot 域名与 TLS 检查说明
 - [Cursor · Enterprise network configuration](https://cursor.com/docs/enterprise/network-configuration) — 企业网络 / 流式连通性
+- [sing-box · Configuration](https://sing-box.sagernet.org/configuration/) — sing-box 配置与 rule-set 格式

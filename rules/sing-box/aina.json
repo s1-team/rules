@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "domain": [
+        "api.statsig.com",
+        "api-iam.intercom.io",
+        "o33249.ingest.sentry.io",
+        "openaiapi-site.azureedge.net",
+        "copilot.microsoft.com",
+        "sydney.bing.com",
+        "www.bing.com",
+        "aistudio.google.com",
+        "alkalicore-pa.clients6.google.com",
+        "alkalimakersuite-pa.clients6.google.com",
+        "antigravity.google",
+        "antigravity-unleash.goog",
+        "ai.google.dev",
+        "bard.google.com",
+        "gemini.google.com",
+        "pplx-res.cloudinary.com"
+      ],
+      "domain_suffix": [
+        "chat.com",
+        "chatgpt.com",
+        "livekit.cloud",
+        "oaistatic.com",
+        "oaiusercontent.com",
+        "openai.com",
+        "sora.com",
+        "claude.ai",
+        "anthropic.com",
+        "githubcopilot.com",
+        "generativeai.google",
+        "makersuite.google.com",
+        "deepmind.com",
+        "deepmind.google",
+        "proactivebackend-pa.googleapis.com",
+        "geller-pa.googleapis.com",
+        "generativelanguage.googleapis.com",
+        "grok.com",
+        "x.ai",
+        "openrouter.ai",
+        "perplexity.ai",
+        "pplx.ai"
+      ],
+      "domain_keyword": [
+        "openaiapi",
+        "openaicom",
+        "notebooklm.google",
+        "labs.google"
+      ]
+    }
+  ]
+}

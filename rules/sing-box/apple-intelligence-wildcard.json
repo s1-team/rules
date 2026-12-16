@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "domain_regex": [
+        ".*mask.*\\.apple\\-dns\\.net",
+        ".*mask.*\\.icloud\\.com",
+        ".*siri.*\\.apple\\.com"
+      ]
+    }
+  ]
+}

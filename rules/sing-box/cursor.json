@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "domain": [
+        "accounts.x.ai",
+        "accounts.spacex.ai",
+        "connectors-gateway.grok.com",
+        "anysphere-binaries.s3.us-east-1.amazonaws.com",
+        "auth.grokusercontent.com",
+        "us-only.gcpp.cursor.sh"
+      ],
+      "domain_suffix": [
+        "cursor.sh",
+        "cursorvm.com",
+        "cursor.com",
+        "cursor-cdn.com",
+        "cursorapi.com",
+        "spacex.ai"
+      ],
+      "domain_keyword": [
+        "api5.cursor.sh"
+      ]
+    }
+  ]
+}
